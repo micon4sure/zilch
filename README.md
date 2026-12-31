@@ -88,6 +88,14 @@ Copy `config.sample.jsonc` to `config.jsonc`, then configure:
 
 Enable the Message Content intent for both Discord applications.
 
+## Public state WebSocket
+
+An optional localhost WebSocket streams player-visible state from the real game and validates proposed legal commands. It is disabled until `ZILCH_STATE_WS_PORT` is set. See [the protocol and local test instructions](docs/state-websocket.md).
+
+## Learned Dummkopf player
+
+`bun run dummkopf` starts the CPU neural player in development dry-run mode. Explicit live mode maintains Discord and WS connections and waits for the configured owner's `!bot` command to join the current lobby and play its own turns. Multiple named identities can play each other via `!bot all`. Tokens and server addresses come only from ENV/private ignored `.env`; see [.env.example](.env.example) and [configuration, commands and existing-process integration](docs/dummkopf.md).
+
 ## Development
 
 Install dependencies and validate the TypeScript source:

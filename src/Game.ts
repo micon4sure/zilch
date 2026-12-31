@@ -4,12 +4,13 @@ import Token from './Token'
 import Turn from './Turn'
 import Player from './Player'
 import Config, { Config_Param } from './Config'
+import { finalRoundBankEligibility, RULES_VERSION } from './FinalRoundRule.mjs'
 
 export enum Game_State {
   GATHER, RUNNING, ENDING
 }
 export enum Game_Event {
-  TURN, TOKEN, ROLL, BANK, END
+  TURN, TOKEN, ROLL, BANK, END, STATE
 }
 
 /**
@@ -24,6 +25,8 @@ export interface Game_CallbackHandler {
  * Main game class. Handles player input via `Turn`, calls callbacks on events, rolls dice, etc.
  */
 export default class Game implements Game_CallbackHandler {
+  static readonly MIN_BANK_POINTS = 300;
+  static readonly RULES_VERSION = RULES_VERSION;
   send: Function;
   state: Game_State;
   players: Player[];
@@ -69,6 +72,19 @@ export default class Game implements Game_CallbackHandler {
  * @param input player input
  */
   input(input: string) {
+    try {
+      this.applyInput(input);
+    } finally {
+      this.publishState();
+    }
+  }
+
+  bankEligibility(points = this.turn.points) {
+    return finalRoundBankEligibility(this.players, this.playerNum,
+      this.state === Game_State.ENDING && this.ender ? this.players.indexOf(this.ender) : null, points);
+  }
+
+  private applyInput(input: string) {
     let tokens = input.split(" ");
     let roll = false;
     let bank = false;
@@ -205,8 +221,11 @@ export default class Game implements Game_CallbackHandler {
 
     //bank logic
     if (bank) {
-      if (this.turn.points < 300) {
+      if (this.turn.points < Game.MIN_BANK_POINTS) {
         this.send("No: < 300.");
+      } else if (!this.bankEligibility().allowed) {
+        const rule = this.bankEligibility();
+        this.send(`No: final-round bank at $${rule.total} would lose. You must ${rule.tieWins ? 'reach' : 'exceed'} $${rule.scoreToBeat}; continue with roll.`);
       } else {
         this.activateCallbacks(Game_Event.BANK, { game: this });
         this.player.zilch = 0;
@@ -277,6 +296,14 @@ export default class Game implements Game_CallbackHandler {
    * Send dice to player
    */
   next() {
+    try {
+      this.advanceTurn();
+    } finally {
+      this.publishState();
+    }
+  }
+
+  private advanceTurn() {
     const nextPlayer = () => {
       if (this.playerNum + 1 >= this.players.length) {
         this.playerNum = -1;
@@ -296,7 +323,7 @@ export default class Game implements Game_CallbackHandler {
       eliminated++;
       if (eliminated == this.players.length) {
         this.send("all players eliminated!")
-        this.activateCallbacks(Game_Event.END, { game: this });
+        this.activateCallbacks(Game_Event.END, { game: this, reason: 'all-eliminated', winnerId: null });
         return;
       }
     }
@@ -318,7 +345,7 @@ export default class Game implements Game_CallbackHandler {
         : highest;
 
       this.send(`${winner.name} wins! ($${winner.score}).`);
-      this.activateCallbacks(Game_Event.END, { game: this });
+      this.activateCallbacks(Game_Event.END, { game: this, reason: 'final-round', winnerId: winner.id });
       return;
     }
 
@@ -340,6 +367,11 @@ export default class Game implements Game_CallbackHandler {
  */
   registerCallback(event: Game_Event, callback: Function) {
     this.callbacks[event].push(callback)
+  }
+
+  /** STATE is emitted after mutations finish, unlike pre-roll TOKEN/ROLL events. */
+  private publishState() {
+    this.activateCallbacks(Game_Event.STATE, { game: this });
   }
 
   /**
@@ -372,6 +404,7 @@ export default class Game implements Game_CallbackHandler {
    */
   gather() {
     this.state = Game_State.GATHER;
+    this.publishState();
   }
 
   /**
@@ -381,6 +414,7 @@ export default class Game implements Game_CallbackHandler {
   join(player: Player) {
     if (_.find(this.players, candidate => candidate.id == player.id)) return;
     this.players.push(player);
+    this.publishState();
   }
 
   /**

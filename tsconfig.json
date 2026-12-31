@@ -23,7 +23,9 @@
 		"src",
 		"bot_host.ts",
 		"bot_player.ts",
-		"bots.ts"
+		"bots.ts",
+		"dummkopf.ts",
+		"dummkopf-server.ts"
 	],
 	"exclude": [
 		"node_modules"

@@ -4,14 +4,18 @@
   "description": "",
   "main": "bot.js",
   "scripts": {
-    "zilch": "bun run bots.ts"
+    "zilch": "bun run bots.ts",
+    "test:state": "bun test tests/state-websocket.test.ts tests/state-host.test.ts",
+    "dummkopf": "bun run dummkopf.ts",
+    "test:dummkopf": "bun test tests/dummkopf.test.ts"
   },
   "author": "mICON",
   "license": "ISC",
   "dependencies": {
     "comment-json": "^4.2.3",
     "discord.js": "^14.14.1",
-    "lodash": "^4.17.21"
+    "lodash": "^4.17.21",
+    "ws": "^8.14.2"
   },
   "devDependencies": {
     "typescript": "^5.3.3"

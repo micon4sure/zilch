@@ -1,0 +1,27 @@
+# Set the values in a private .env beside the Compose files; see .env.example.
+services:
+  dummkopf:
+    image: oven/bun:1-alpine
+    container_name: "${DUMMKOPF_CONTAINER_NAME:-dummkopf}"
+    working_dir: /app
+    command: ["bun", "dummkopf.js", "--live"]
+    restart: unless-stopped
+    network_mode: "service:zilch"
+    depends_on:
+      zilch:
+        condition: service_started
+        restart: true
+    environment:
+      DUMMKOPF_TOKEN_FILE: /run/secrets/discord_token
+      DUMMKOPF_INSTANCES: dummkopf
+      DUMMKOPF_BOT_ID: "${DUMMKOPF_BOT_ID:?set it in .env}"
+      DUMMKOPF_GUILD_ID: "${DUMMKOPF_GUILD_ID:?set it in .env}"
+      DUMMKOPF_CHANNEL_ID: "${DUMMKOPF_CHANNEL_ID:?set it in .env}"
+      DUMMKOPF_OWNER_ID: "${DUMMKOPF_OWNER_ID:?set it in .env}"
+      DUMMKOPF_WS_URL: "${DUMMKOPF_WS_URL:?set it in .env}"
+      DUMMKOPF_PROFILE_MANIFEST: /app/models/manifest.json
+    volumes:
+      - ./build/dummkopf.js:/app/dummkopf.js:ro
+      - ./source/models:/app/models:ro
+      - ./source/training/engine.mjs:/training/engine.mjs:ro
+      - ./secrets/dummkopf_token:/run/secrets/discord_token:ro

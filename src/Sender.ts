@@ -5,17 +5,17 @@ export default class Sender {
   wait: number = 0;
   callback: Function;
 
-  constructor(callback: Function) {
+  constructor(callback: Function, private delayMs = 500) {
     this.callback = callback;
   }
 
   async send(message: string) {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        this.callback(message);
-        this.wait--;
-        resolve(true);
-      }, 500 * this.wait++);
+    return new Promise((resolve, reject) => {
+      setTimeout(async () => {
+        try { resolve(await this.callback(message)); }
+        catch (error) { reject(error); }
+        finally { this.wait--; }
+      }, this.delayMs * this.wait++);
     });
   }
 }

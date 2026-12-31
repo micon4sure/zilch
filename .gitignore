@@ -2,3 +2,10 @@ node_modules
 config.jsonc
 publish.sh
 bun.lockb
+.env
+.env.*
+private/
+!.env.example
+dummkopf.config.json
+training/benchmark-results/
+dummkopf.env

@@ -7,6 +7,10 @@ import Config, { Config_Param } from './Config'
 import Player from './Player'
 import Token from './Token'
 import Turn from './Turn'
+import GameStateHub from './GameStateHub'
+import { startStateWebSocket } from './StateWebSocket'
+import { parseCommand } from './CorrelatedCommand'
+import AcknowledgedStatePublisher from './AcknowledgedStatePublisher'
 
 /**
  * Discord bot abstraction
@@ -45,9 +49,39 @@ export default abstract class Bot {
  */
 export class Bot_Host extends Bot {
   protected game = null;
+  private readonly publications = new AcknowledgedStatePublisher((event, details) => console.log(JSON.stringify({ event, ...details })));
+  readonly stateHub = new GameStateHub((state, publish) => this.publications.stage(state, publish));
+  private messageChannelId: string | null = null;
+  private stateServer: Awaited<ReturnType<typeof startStateWebSocket>> | null = null;
+  private stateServerStarting = false;
   private previousRoll = [];
   private previousTokens = [];
+  private receivedMessages = new Set<string>();
   private timeout;
+
+  constructor(private sendDelayMs = 500) {
+    super();
+    // Existing startup remains unchanged unless explicitly enabled.
+    if (process.env.ZILCH_STATE_WS_PORT !== undefined) {
+      this.enableStateWebSocket(Number(process.env.ZILCH_STATE_WS_PORT), process.env.ZILCH_STATE_WS_HOST ?? '127.0.0.1').catch(error => {
+        console.error('Zilch state WebSocket failed:', error.message);
+      });
+    }
+  }
+
+  async enableStateWebSocket(port = 8766, host = '127.0.0.1') {
+    if (this.stateServer || this.stateServerStarting) throw new Error('State WebSocket is already enabled');
+    this.stateServerStarting = true;
+    try { this.stateServer = await startStateWebSocket(this.stateHub, port, host); }
+    finally { this.stateServerStarting = false; }
+    console.log(`Zilch public state: ${this.stateServer.url}`);
+    return this.stateServer.url;
+  }
+
+  async closeStateWebSocket() {
+    const server = this.stateServer; this.stateServer = null;
+    if (server) await server.close();
+  }
 
   /**
    * Called when user tries to alter game state (create new, join, start), call passed functions according to game state
@@ -95,8 +129,9 @@ export class Bot_Host extends Bot {
   /**
    * Clean up game, called when game ends or times out
    */
-  cleanup() {
+  cleanup(reason = 'abandoned') {
     clearTimeout(this.timeout);
+    this.stateHub.finish(reason);
     this.game.release();
     this.game = null;
   }
@@ -106,7 +141,7 @@ export class Bot_Host extends Bot {
    */
   registerCallbacks() {
     // register cleanup callback
-    this.game.registerCallback(Game_Event.END, this.cleanup.bind(this));
+    this.game.registerCallback(Game_Event.END, () => this.cleanup('finished'));
 
     // register prev handling callbacks
     this.game.registerCallback(Game_Event.TOKEN, (data) => {
@@ -133,6 +168,7 @@ export class Bot_Host extends Bot {
   createGame(send, starterId, limit) {
     let game = new Game(send, starterId, limit)
     this.game = game;
+    this.stateHub.begin(game, this.messageChannelId);
     this.setTimeout();
   }
   /**
@@ -152,7 +188,7 @@ export class Bot_Host extends Bot {
     }
     this.timeout = setTimeout(() => {
       this.game.send("timed out.")
-      this.cleanup();
+      this.cleanup('lobby-timeout');
     }, Config.getParam(Config_Param.TIMEOUT_GATHER));
   }
   /**
@@ -167,7 +203,7 @@ export class Bot_Host extends Bot {
    * Clear timeout and reset game instance
    */
   abandonGame() {
-    this.cleanup();
+    this.cleanup('reset');
   }
 
   /**
@@ -192,6 +228,7 @@ export class Bot_Host extends Bot {
     [
       "**How to play Zilch**",
       "On your turn, select scoring dice and finish the same message with `roll` to continue or `bank` to keep the points. You need at least 300 turn points to bank.",
+      "Final round: you cannot bank a total that is certain to lose. Continue with `roll`; a tie with the player who triggered the final round loses.",
       "Singles: `one` scores 100 and `five` scores 50. Sets: use `ones`, `twos`, `threes`, etc. Add `es`, `eses`, or `eseses` for four, five, or six of a kind, such as `threeses` for four threes.",
       "Examples: `one five five roll`, `threes bank`, `151r`, or `115b`. `onro` means `one roll`; `firo` means `five roll`.",
       "Specials: use `free` for a straight, three pairs, or a six-die roll with no scoring dice. `roll?` randomly rolls or banks. `+` repeats the scoring dice from your previous roll.",
@@ -207,13 +244,33 @@ export class Bot_Host extends Bot {
    */
   async onMessage(message) {
     let { channelId, author, content } = message;
+    if (author.id === this.client.user?.id) return;
     if (!_.includes(Config.getParam(Config_Param.CHANNELS), channelId)) {
       return;
     }
-    const sender = new Sender((text) => {
-      message.channel.send(text)
-    });
-    let send = sender.send.bind(sender);
+    if (message.id) {
+      if (this.receivedMessages.has(message.id)) return;
+      this.receivedMessages.add(message.id);
+      if (this.receivedMessages.size > 1000) this.receivedMessages.delete(this.receivedMessages.values().next().value);
+    }
+    this.messageChannelId = channelId;
+    const sender = new Sender((text) => message.channel.send(text), this.sendDelayMs);
+    const send = (text: string) => this.publications.track(sender.send(text));
+
+    try {
+
+    const correlated = parseCommand(content);
+    if (correlated) {
+      if (correlated === 'invalid' || !this.game) return;
+      return this.stateHub.execute(correlated.request, author.id, channelId, correlated.command, () => {
+        if (correlated.request.type === 'validate_join') {
+          this.addPlayer(new Player(author.id, author.username, author.bot));
+          send('joined.');
+        } else {
+          this.game.input(correlated.command);
+        }
+      });
+    }
 
     if (content.substring(0, 1) == '!') {
       let chunks = content.trim().split(/\s+/);
@@ -235,6 +292,9 @@ export class Bot_Host extends Bot {
         case "howto":
         case "rules":
           this.sendHowTo(send);
+          break;
+        case "bot":
+          // The separate learned player handles owner-authorized activation.
           break;
         case "zilch":
         case "z":
@@ -308,6 +368,7 @@ export class Bot_Host extends Bot {
         }
       }
     }
+    } finally { await this.publications.flush(); }
   }
 }
 

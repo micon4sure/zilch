@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "format": "zilch-neural-model-manifest",
+  "models": [
+    {
+      "id": "allrounder",
+      "file": "allrounder.json",
+      "sha256": "6e6bc2dac48a7d2f98c493b970dfc151821e098764e240f7b61d3366d14643c4",
+      "bytes": 246423,
+      "status": "frozen",
+      "targets": [
+        500,
+        1000,
+        3000,
+        10000
+      ],
+      "parameters": 12034,
+      "trainingGames": 72704,
+      "updates": 9088,
+      "sourceSha256": "72ca0dab9b45b86aaf60a1b17d08d2e2ed7da11c7e1b1e89483998d8803f46ee"
+    },
+    {
+      "id": "large-10000",
+      "file": "large-10000.json",
+      "sha256": "1af5b3bcda237585d48fa792a18f99d25fddd1a2590dafd0e12fc8d56cc5f703",
+      "bytes": 246330,
+      "status": "frozen",
+      "targets": [
+        10000
+      ],
+      "parameters": 12034,
+      "trainingGames": 80080,
+      "updates": 10010,
+      "sourceSha256": "a047ca97d177ff032e74268c4790da77f22e1be77c863519c1cc3932764145e1"
+    },
+    {
+      "id": "medium-1000-3000",
+      "file": "medium-1000-3000.json",
+      "sha256": "3772ab3916e4bc5d29eb163b1ff12d1497b529870657a559b0c65b5da0669dc3",
+      "bytes": 38307,
+      "status": "frozen",
+      "targets": [
+        1000,
+        3000
+      ],
+      "parameters": 1858,
+      "trainingGames": 144080,
+      "updates": 18010,
+      "sourceSha256": "cc19268a57e1176063a69efb115d7f9d34c07d564cfc6944dc390efff00ba14b"
+    },
+    {
+      "id": "tiny-500",
+      "file": "tiny-500.json",
+      "sha256": "5c528182d3c1d5fac37925066681ec43c43aa3189c34b2a628b797b69d5eea43",
+      "bytes": 19338,
+      "status": "final-stopped-training-snapshot",
+      "targets": [
+        500
+      ],
+      "parameters": 930,
+      "trainingGames": 2458016,
+      "updates": 307252,
+      "sourceSha256": "8b8c4852c8c6caeb563d10998d774a90f26d34b56131236510b44b79d2b26f70"
+    }
+  ],
+  "routing": {
+    "500": "tiny-500",
+    "1000": "medium-1000-3000",
+    "3000": "medium-1000-3000",
+    "10000": "large-10000"
+  },
+  "allrounder": "allrounder",
+  "runtimeRulesVersion": "zilch-local-upgrade-final-bank-v3",
+  "featuresVersion": 2,
+  "legacyInferenceCompatibility": {
+    "trainingRulesVersion": "zilch-local-upgrade-v2",
+    "trainingEngineHash": "c39a152c2bcd23c4a6ecac02c06a41666ce5a06b2d9e761ef46508fd05f976c7",
+    "runtimeLegalMask": "zilch-local-upgrade-final-bank-v3",
+    "weightsRetrained": false
+  }
+}

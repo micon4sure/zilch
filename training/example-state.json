@@ -1,0 +1,12 @@
+{
+  "dice": [1, 1, 5, 2, 3, 4],
+  "turnPoints": 400,
+  "upgradable": true,
+  "players": [
+    { "score": 1200, "zilch": 0, "eliminated": false },
+    { "score": 1500, "zilch": 2, "eliminated": false }
+  ],
+  "current": 0,
+  "target": 3000,
+  "ender": null
+}
